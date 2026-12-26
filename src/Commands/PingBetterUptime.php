@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class PingBetterUptime extends Command
 {
@@ -50,32 +51,32 @@ class PingBetterUptime extends Command
             return self::FAILURE;
         }
 
+        // Nothing below may print or log an exception message, a response body or the URL: the
+        // URL is a secret, and Guzzle puts it in its messages.
         try {
-            $response = Http::retry(config('betteruptime-laravel.heartbeat.retry.count'), config('betteruptime-laravel.heartbeat.retry.delay'))->head(config('betteruptime-laravel.heartbeat.url'));
+            $response = Http::timeout((int) (config('betteruptime-laravel.heartbeat.timeout') ?: 10))
+                ->retry(config('betteruptime-laravel.heartbeat.retry.count'), config('betteruptime-laravel.heartbeat.retry.delay'))
+                ->head(config('betteruptime-laravel.heartbeat.url'));
+
             if ($response->successful()) {
-                $this->info('Status ' . $response->getStatusCode());
-            } else {
-                $errorString = 'Error code ' . $response->status();
-                if (! empty($response->body())) {
-                    $errorString .= ' with message ' . $response->body();
-                };
+                $this->info('Status ' . $response->status());
 
-                $this->error($errorString);
-                Log::warning('PingBetterUptime failed; ' . $errorString);
-                return self::FAILURE;
+                return self::SUCCESS;
             }
 
-            return self::SUCCESS;
+            return $this->pingFailed('Error code ' . $response->status());
         } catch (RequestException $e) {
-            if ($e->getMessage() && 'HTTP request returned status code ' . $e->getCode() !== $e->getMessage()) {
-                $errorString = $e->getMessage();
-            } else {
-                $errorString = 'Error code ' . $e->getCode();
-            }
-
-            $this->error($errorString);
-            Log::warning('PingBetterUptime failed; ' . $e->getMessage());
-            return self::FAILURE;
+            return $this->pingFailed('Error code ' . $e->response->status());
+        } catch (Throwable $e) {
+            return $this->pingFailed('Request failed (' . get_class($e) . ')');
         }
+    }
+
+    private function pingFailed(string $reason): int
+    {
+        $this->error($reason);
+        Log::warning('PingBetterUptime failed; ' . $reason);
+
+        return self::FAILURE;
     }
 }
