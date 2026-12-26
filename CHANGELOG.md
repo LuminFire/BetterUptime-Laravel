@@ -2,7 +2,7 @@
 
 All notable changes to `betteruptime-laravel` will be documented in this file.
 
-# 1.2.0 - unreleased
+# 1.2.0 - 2026-12-25
 
 - Security: a failed ping no longer puts the heartbeat URL, which is a secret, in the console output or the log. Only the status code or exception class is recorded; the response body is no longer shown.
 - Bugfix: connection errors and timeouts are caught, so the command fails cleanly instead of throwing.
